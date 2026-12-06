@@ -8,6 +8,7 @@ let isDecoding = false;
 let lastVideoTime = -1;
 let activeCallback = null;
 let m_jumon_cur = {};
+let m_transform_cur = null;
 
 // 解析用に縮小する最大幅（必要に応じて 1280 などに調整）
 const MAX_DECODE_WIDTH = 960;
@@ -484,7 +485,7 @@ export const create_plugin = (function () {
                             return;
                         }
                         if(JSON.stringify(jumon) == JSON.stringify(m_jumon_cur)){
-                            return;
+                            //return;
                         }else{
                             m_jumon_cur = jumon;
                         }
@@ -495,6 +496,7 @@ export const create_plugin = (function () {
                             hfov: 70,
                             size: jumon.marker_size,
                         });
+                        console.log("QR Pose:", pose);
 
                         const view_pos = m_plugin_host.get_view_pos();
 
@@ -505,7 +507,19 @@ export const create_plugin = (function () {
                             scale : [ 1.0, 1.0, 1.0 ],
                             tex_id : "door-frame",
                         };
-                        console.log("QR Pose:", pose);
+
+                        if(m_transform_cur){
+                            let dist = 0;
+                            for(let i=0;i<3;i++){
+                                dist += Math.pow(transform.position[i] - m_transform_cur.position[i], 2);
+                            }
+                            dist = Math.sqrt(dist);
+                            if(dist < 0.5){
+                                return;
+                            }
+                        }
+                        
+                        m_transform_cur = transform;
                         m_pstcore.pstcore_set_param(m_pst, "door", "set_transform", JSON.stringify(transform));
                     }catch(e){
                         console.log(e);
