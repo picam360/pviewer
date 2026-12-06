@@ -1,13 +1,16 @@
 //<script type="module">
-const base_path = new URL('.', import.meta.url).href;
-const ZXingWASM = await import(
-  base_path + "../../lib/zxing-wasm/es/reader/index.js"
-);
 
 let stream = null;
+let worker = null;
+let rafId = null;
 let running = false;
+let isDecoding = false;
 let lastVideoTime = -1;
-let lastTs = performance.now();
+let activeCallback = null;
+let m_jumon_cur = {};
+
+// 解析用に縮小する最大幅（必要に応じて 1280 などに調整）
+const MAX_DECODE_WIDTH = 960;
 
 // QRコード読み取り設定
 const readerOptions = {
@@ -15,6 +18,9 @@ const readerOptions = {
     tryHarder: true,
     maxNumberOfSymbols: 1
 };
+
+const decodeCanvas = document.createElement("canvas");
+const decodeCtx = decodeCanvas.getContext("2d", { willReadFrequently: true });
 
 
 /**
@@ -201,9 +207,64 @@ function solveLinearSystem(A, b) {
     return A.map(row => row[n]);
 }
 
+function ensureWorker() {
+    if (worker) return worker;
+
+    const base_path = new URL('.', import.meta.url).href;
+    worker = new Worker(base_path + "barcode-worker.mjs", { type: "module" });
+
+    if (typeof readerOptions !== "undefined") {
+        worker.postMessage({
+            type: "configure",
+            payload: { readerOptions }
+        });
+    }
+
+    worker.onmessage = (e) => {
+        const { type, results, imageData, message } = e.data;
+        isDecoding = false;
+
+        if (type === "result" && running) {
+            const cb = activeCallback;
+            if (typeof cb === "function") {
+                cb(results, imageData);
+            }
+        } else if (type === "error") {
+            console.error("Barcode worker error:", message);
+        }
+    };
+
+    worker.onerror = (err) => {
+        isDecoding = false;
+        console.error("Worker runtime error:", err);
+    };
+
+    return worker;
+}
+
+function stopCamera() {
+    running = false;
+    isDecoding = false;
+    activeCallback = null;
+
+    if (rafId !== null) {
+        clearInterval(rafId);
+        rafId = null;
+    }
+
+    if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+        stream = null;
+    }
+}
 
 async function startCamera(callback) {
     if (running) return;
+    running = true;
+    isDecoding = false;
+    activeCallback = callback;
+
+    const activeWorker = ensureWorker();
 
     try {
         const baseVideoConstraints = {
@@ -231,7 +292,10 @@ async function startCamera(callback) {
 
         const video = document.createElement("video");
         video.srcObject = stream;
-        if(false){
+        video.playsInline = true;
+        video.muted = true;
+
+        if (false) {
             video.style.position = "fixed";
             video.style.left = "50%";
             video.style.top = "50%";
@@ -244,62 +308,52 @@ async function startCamera(callback) {
         }
 
         await new Promise((resolve) => {
-            video.onloadedmetadata = () => resolve();
+            if (video.readyState >= 1) {
+                resolve();
+            } else {
+                video.onloadedmetadata = () => resolve();
+            }
         });
 
         await video.play();
-
         lastVideoTime = -1;
-        lastTs = performance.now();
-        running = setInterval(async () => {
-            const now = performance.now();
-            const dt = Math.max(1, now - lastTs);
-            lastTs = now;
 
-            if (video.readyState >= 2) {
-                if (video.currentTime !== lastVideoTime) {
-                    lastVideoTime = video.currentTime;
+        const tick = async () => {
+            if (!running) return;
+            if (!isDecoding &&
+                video.readyState >= 2 &&
+                video.videoWidth > 0 &&
+                video.videoHeight > 0 &&
+                video.currentTime !== lastVideoTime
+            ) {
+                lastVideoTime = video.currentTime;
+                isDecoding = true;
 
-                    const frame = new VideoFrame(video);
-                    const imageData = new ImageData(
-                        frame.displayWidth,
-                        frame.displayHeight
+                try {
+                    // 必要なら resizeWidth / resizeHeight オプションで縮小生成も可能
+                    const bitmap = await createImageBitmap(video);
+
+                    activeWorker.postMessage(
+                        {
+                            type: "decode",
+                            payload: {
+                                bitmap,
+                                maxWidth: MAX_DECODE_WIDTH
+                            }
+                        },
+                        [bitmap] // ImageBitmap を Transferable として転送
                     );
-
-                    await frame.copyTo(imageData.data, {
-                        format: "RGBA"
-                    });
-
-                    frame.close();
-
-                    const results = await ZXingWASM.readBarcodes(
-                        imageData,
-                        readerOptions
-                    );
-
-                    if (results.length > 0) {
-                        callback(results, imageData);
-                    }
+                } catch (err) {
+                    isDecoding = false;
+                    console.error(err);
                 }
             }
-        }, 33);
+        };
+
+        rafId = setInterval(tick, 1000);
     } catch (err) {
+        stopCamera();
         console.error(err);
-    }
-}
-
-function stopCamera() {
-    if (!running) {
-        return;
-    }
-    clearInterval(running);
-    running = 0;
-
-    if (stream) {
-        for (const track of stream.getTracks()) {
-            track.stop();
-        }
-        stream = null;
     }
 }
 
@@ -311,7 +365,6 @@ export const create_plugin = (function () {
     let m_permanent_options = {};
 
     let m_xrsession = null;
-    let m_jumon_cur = {};
 
 	var m_objs = [
 		{
@@ -400,15 +453,6 @@ export const create_plugin = (function () {
                 }
 
 				load_objs();
-
-                ZXingWASM.setZXingModuleOverrides({
-                    locateFile: (path, prefix) => {
-                        if (path.endsWith(".wasm")) {
-                            return "/lib/zxing-wasm/reader/zxing_reader.wasm";
-                        }
-                        return prefix + path;
-                    }
-                });
             },
 			xrsession_started: function (session) {
 				m_xrsession = session;
@@ -429,7 +473,7 @@ export const create_plugin = (function () {
                     blind(false);
 
                     const qr = res[0];
-                    console.log("QR Result:", qr);
+                    //console.log("QR Result:", qr);
 
                     if(!qr.text.startsWith('{')){
                         return;
@@ -441,20 +485,27 @@ export const create_plugin = (function () {
                         }
                         if(JSON.stringify(jumon) == JSON.stringify(m_jumon_cur)){
                             return;
+                        }else{
+                            m_jumon_cur = jumon;
                         }
 
                         const pose = estimateQRCodePose(qr.position, {
                             width: imageData.width,
                             height: imageData.height,
-                            hfov: 60,
+                            hfov: 70,
                             size: jumon.marker_size,
                         });
 
+                        const view_pos = m_plugin_host.get_view_pos();
+
                         const transform = {
-                            position : [ pose.x/1e3, pose.y/1e3, pose.z/1e3 ],
+                            position : [ pose.x/1e3 + view_pos.x, 0 + view_pos.y, pose.z/1e3 + view_pos.z ],
+                            //scale : [ 1.0, 1.0, 1.0 ],
+                            //position : [ 0.0, 0, 3.0 ],
                             scale : [ 1.0, 1.0, 1.0 ],
                             tex_id : "door-frame",
                         };
+                        console.log("QR Pose:", pose);
                         m_pstcore.pstcore_set_param(m_pst, "door", "set_transform", JSON.stringify(transform));
                     }catch(e){
                         console.log(e);

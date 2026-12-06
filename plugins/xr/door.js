@@ -138,7 +138,7 @@ var create_plugin = (function() {
 		};
 		if(transform){
 			jobj["nodes"].push({
-				"obj_scale" : `${transform.scale[0]*scale*1.2},${transform.scale[1]*scale*1.2},${transform.scale[2]*scale*1.2}`,
+				"obj_scale" : `${transform.scale[0]*scale},${transform.scale[1]*scale},${transform.scale[2]*scale}`,
 				"obj_pos" : `${transform.position[0]},${transform.position[1]},${transform.position[2]}`,
 				"obj_quat" : transform.quat || "0,0,0,1",
 				"use_light" : false,
@@ -148,12 +148,12 @@ var create_plugin = (function() {
 			});
 			if(transform.tex_id){
 				jobj["nodes"].push({
-					"obj_scale" : `${transform.scale[0]*scale*1.4},${transform.scale[1]*scale*1.4},${transform.scale[2]*scale*1.4}`,
-					"obj_pos" : `${transform.position[0]*0.99},${transform.position[1]*0.99},${transform.position[2]*0.99}`,
+					"obj_scale" : `${transform.scale[0]*scale},${transform.scale[1]*scale},${transform.scale[2]*scale}`,
+					"obj_pos" : `${transform.position[0]},${transform.position[1]},${transform.position[2]}`,
 					"tex_id" : transform.tex_id,
 					"obj_quat" : transform.quat || "0,0,0,1",
 					"obj_id" : "board",
-					//"direct": true,
+					"direct": true,
 				});
 			}
 		}
