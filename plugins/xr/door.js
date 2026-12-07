@@ -137,10 +137,13 @@ var create_plugin = (function() {
 			"nodes" : []
 		};
 		if(transform){
+			if(!transform.quat){
+				transform.quat = [0,0,0,1];
+			}
 			jobj["nodes"].push({
 				"obj_scale" : `${transform.scale[0]*scale},${transform.scale[1]*scale},${transform.scale[2]*scale}`,
 				"obj_pos" : `${transform.position[0]},${transform.position[1]},${transform.position[2]}`,
-				"obj_quat" : transform.quat || "0,0,0,1",
+				"obj_quat" : `${transform.quat[0]},${transform.quat[1]},${transform.quat[2]},${transform.quat[3]}`,
 				"use_light" : false,
 				"blend" : false,
 				"obj_id" : "door-wall",
@@ -151,7 +154,7 @@ var create_plugin = (function() {
 					"obj_scale" : `${transform.scale[0]*scale},${transform.scale[1]*scale},${transform.scale[2]*scale}`,
 					"obj_pos" : `${transform.position[0]},${transform.position[1]},${transform.position[2]}`,
 					"tex_id" : transform.tex_id,
-					"obj_quat" : transform.quat || "0,0,0,1",
+					"obj_quat" : `${transform.quat[0]},${transform.quat[1]},${transform.quat[2]},${transform.quat[3]}`,
 					"obj_id" : "board",
 					"direct": true,
 				});
@@ -184,8 +187,14 @@ var create_plugin = (function() {
 						}
 					}else if(pst_name == "door"){
 						if(param == "set_transform"){
-							m_transform = JSON.parse(value);
-							var overlay_def = get_overlay_def(m_transform);
+							let overlay_def = "";
+							try{
+								const obj = JSON.parse(value);
+								m_transform = JSON.parse(value);
+								overlay_def = get_overlay_def(m_transform);
+							}catch{
+								overlay_def = get_overlay_def(null);
+							}
 							m_pstcore.pstcore_set_param(m_pst, "renderer", "overlay", overlay_def);
 						}
 					}

@@ -455,8 +455,22 @@ export const create_plugin = (function () {
 
 				load_objs();
             },
-			xrsession_started: function (session) {
+			xrsession_started: async function (session) {
 				m_xrsession = session;
+
+                try{
+                    const refSpace = await m_xrsession.requestReferenceSpace("local");
+                    refSpace.addEventListener("reset", (event) => {
+                        console.log("Reference space reset!", event);
+
+                        blind(true);
+                        m_pstcore.pstcore_set_param(m_pst, "door", "set_transform", "");
+                        m_jumon_cur = {};
+                        m_transform_cur = null;
+                    });
+                }catch(err){
+                    console.log(err);
+                }
 			},
             pst_started: function (pstcore, pst) {
                 m_pstcore = pstcore;
@@ -499,12 +513,24 @@ export const create_plugin = (function () {
                         console.log("QR Pose:", pose);
 
                         const view_pos = m_plugin_host.get_view_pos();
+                        const view_quat = m_plugin_host.get_view_quat();
+                        const euler = new THREE.Euler().setFromQuaternion(view_quat, "YXZ");
+                        const yawQuat = new THREE.Quaternion().setFromAxisAngle(
+                            new THREE.Vector3(0, 1, 0),
+                            -euler.y
+                        );
+                        const qr_pos = new THREE.Vector3(
+                            pose.x/1e3, 0, pose.z/1e3
+                        );
+                        qr_pos.applyQuaternion(yawQuat);
+                        qr_pos.add(view_pos);
 
                         const transform = {
-                            position : [ pose.x/1e3 + view_pos.x, 0 + view_pos.y, pose.z/1e3 + view_pos.z ],
+                            position : [ qr_pos.x, qr_pos.y, qr_pos.z ],
                             //scale : [ 1.0, 1.0, 1.0 ],
                             //position : [ 0.0, 0, 3.0 ],
                             scale : [ 1.0, 1.0, 1.0 ],
+                            quat :[yawQuat.x, yawQuat.y, yawQuat.z, yawQuat.w],
                             tex_id : "door-frame",
                         };
 

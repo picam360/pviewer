@@ -173,6 +173,9 @@ function PluginHost(core, options) {
 				callback(m_view_quat.clone(), m_view_offset.clone());
 			}
 		},
+		get_view_pos: function() {
+			return m_view_pos.clone();
+		},
 		set_view_pos: function(value) {
 			m_view_pos = value.clone();
 			for(var callback of m_view_pos_changed_callbacks){
