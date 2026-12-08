@@ -510,27 +510,35 @@ export const create_plugin = (function () {
                             hfov: 70,
                             size: jumon.marker_size,
                         });
-                        console.log("QR Pose:", pose);
+                        const qr_yaw_deg = Math.atan2(pose.rotation[2], pose.rotation[8])*180/Math.PI;
 
                         const view_pos = m_plugin_host.get_view_pos();
                         const view_quat = m_plugin_host.get_view_quat();
-                        const euler = new THREE.Euler().setFromQuaternion(view_quat, "YXZ");
-                        const yawQuat = new THREE.Quaternion().setFromAxisAngle(
+                        const forward = new THREE.Vector3(0, -1, 0).applyQuaternion(view_quat);
+                        const view_yaw_deg = Math.atan2(forward.x, -forward.z)*180/Math.PI;
+                        const view_yaw_quat = new THREE.Quaternion().setFromAxisAngle(
                             new THREE.Vector3(0, 1, 0),
-                            -euler.y
+                            view_yaw_deg*Math.PI/180
                         );
                         const qr_pos = new THREE.Vector3(
                             pose.x/1e3, 0, pose.z/1e3
                         );
-                        qr_pos.applyQuaternion(yawQuat);
+                        console.log("QR Pose:", qr_pos, qr_yaw_deg, view_pos, view_yaw_deg);
+
+                        qr_pos.applyQuaternion(view_yaw_quat);
                         qr_pos.add(view_pos);
+                        const qr_yaw_quat = new THREE.Quaternion().setFromAxisAngle(
+                            new THREE.Vector3(0, 1, 0),
+                            (qr_yaw_deg + view_yaw_deg)*Math.PI/180
+                        );
+
 
                         const transform = {
                             position : [ qr_pos.x, qr_pos.y, qr_pos.z ],
                             //scale : [ 1.0, 1.0, 1.0 ],
                             //position : [ 0.0, 0, 3.0 ],
                             scale : [ 1.0, 1.0, 1.0 ],
-                            quat :[yawQuat.x, yawQuat.y, yawQuat.z, yawQuat.w],
+                            quat :[qr_yaw_quat.x, qr_yaw_quat.y, qr_yaw_quat.z, qr_yaw_quat.w],
                             tex_id : "door-frame",
                         };
 
