@@ -1,7 +1,8 @@
 {
     "format": "REMOPASS_JUMON",
-    "url": "https://loalhost:36443",
+    "url": "wss://localhost:36443",
+    "stream-def": "default",
     "type": "door",
-    "tex": "https://loalhost:36443/plugins/xr/img/door-frame.png",
+    "tex": "https://localhost:36443/plugins/xr/img/door-frame.png",
     "marker_size": 155,
 }

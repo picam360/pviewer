@@ -363,6 +363,8 @@ export const create_plugin = (function () {
     let m_plugin_host = null;
     let m_pstcore = null;
     let m_pst = 0;
+    let m_options = {};
+    let m_plugin_options = {};
     let m_permanent_options = {};
 
     let m_xrsession = null;
@@ -443,11 +445,35 @@ export const create_plugin = (function () {
 		m_pstcore.pstcore_set_param(m_pst, "renderer", "overlay", JSON.stringify(jobj));
     }
 
+	function startup() {
+		if(m_plugin_options.auto_connect){
+			var stream_def = "selector name=selector ! pgl_renderer name=renderer format=p2s w=640 h=480 fps=30 mode=speed";
+			console.log(stream_def);
+			m_pstcore.pstcore_build_pstreamer(stream_def, (pst) => {
+				m_pst = pst;
+
+				//main.html
+				app.start_pst(m_pst, () => {
+					//start
+					console.log("open stream");
+				}, () =>{
+					//stop
+					console.log("close stream");
+				});
+			});
+		}
+	}
+
     return function (plugin_host) {
         m_plugin_host = plugin_host;
         var plugin = {
             init_options: function (options) {
                 try {
+                    m_options = options;
+                    m_plugin_options = Object.assign(m_plugin_options||{}, options["magic-xr"]);
+                    console.log("userAgent : " + window.navigator.userAgent);
+                    console.log(m_plugin_options);
+
                     m_permanent_options = JSON.parse(localStorage.getItem(PLUGIN_NAME)) || {};
                 } catch (e) {
                     m_permanent_options = {};
@@ -455,6 +481,13 @@ export const create_plugin = (function () {
 
 				load_objs();
             },
+			pstcore_initialized: (pstcore) => {
+				m_pstcore = pstcore;
+                
+				setTimeout(() => {
+					startup();
+				}, m_plugin_options.startup_delay_ms || 0);
+			},
 			xrsession_started: async function (session) {
 				m_xrsession = session;
 
@@ -501,6 +534,15 @@ export const create_plugin = (function () {
                         if(JSON.stringify(jumon) == JSON.stringify(m_jumon_cur)){
                             //return;
                         }else{
+                            const decoder_def = " ! wc_decoder name=decoder";
+                            let def = "";
+                            if(jumon.url){
+                                if(jumon.url.startsWith("ws://") || jumon.url.startsWith("wss://")){
+                                    def = `wsclient name=network url=${jumon.url} reconnect=1 stream_def=${jumon["stream-def"] || "default"}`;
+                                    def += decoder_def;
+                                }
+                            }
+                            m_pstcore.pstcore_set_param(m_pst, "selector", "vin0", def);
                             m_jumon_cur = jumon;
                         }
 

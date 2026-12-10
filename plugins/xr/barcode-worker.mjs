@@ -27,7 +27,8 @@ self.addEventListener("message", async (event) => {
     const { bitmap, maxWidth = 640 } = payload;
 
     try {
-        const scale = Math.min(1, maxWidth / bitmap.width);
+        //const scale = Math.min(1, maxWidth / bitmap.width);
+        const scale = 1.0;
         const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
         const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
 

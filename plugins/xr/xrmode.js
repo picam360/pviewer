@@ -74,11 +74,11 @@ var create_plugin = (function() {
 					app.set_stereo(true);
 				}
 
+				//console.log(pose.transform.position);
 				const view_pos = new THREE.Vector3(
 					pose.transform.position.x,
-					//pose.transform.position.y,
-					0,//for y
-					pose.transform.position.z,
+					pose.transform.position.y,
+					-pose.transform.position.z,
 				);
 				m_plugin_host.set_view_pos(view_pos);//need to be called before set_view_quat
 				
